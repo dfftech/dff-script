@@ -1,42 +1,93 @@
 #!/usr/bin/env bun
 import { toPascalCase } from 'dff-util';
 import { generateHbs, hbsTypeFromCommand, parseData, type GenerateDeps } from './hbs/generate';
-import { fetchText, loadMapping, mappingCommands } from './hbs/mapping';
+import { fetchText, loadMapping, loadTypeIndex, mappingCommands } from './hbs/mapping';
+import { installProject } from './hbs/install';
+import { isSharedLibType, parseSharedLibData, sharedLibAppDir } from './hbs/shared-lib';
+import { join } from 'node:path';
+import { execSync } from 'node:child_process';
+import { createPostgresDB } from './pg/pg-db-create';
 
-const usage = `Usage: bunx dff-script <list|hbs-<type>> [data]
+const usage = `Usage: bunx dff-script <list|hbs-<type>> [data] [--install]
 Generate files from sss-hbs mapping in the current directory.
 
 Example:
   bunx dff-script hbs-cd-ms '{"tenant":"dff","module":"astropeace","name":"auth","type":"ms"}'
   bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
-  bunx dff-script hbs-web-module user`;
+  bunx dff-script hbs-web-module user
+
+Projects (data: name[:BASE[:port]] or JSON; --install runs the package install and git init):
+  bunx dff-script hbs-shared-lib-pg main-ms:ORG_CODE:4000 --install   -> ./<org_code>-main-ms
+  bunx dff-script hbs-shared-lib-web-shell web-shell:ORG:9000
+  bunx dff-script hbs-shared-lib-web-mfe web-orders:ORG:5190
+  bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN`;
 
 export async function run(args = process.argv.slice(2), deps: GenerateDeps = {}) {
   if (!args.length || (args.length === 1 && ['--help', '-h'].includes(args[0]!))) {
     console.log(usage);
     return;
   }
+  
+  // Handle pg-db-create command
+  if (args[0] === 'pg-db-create') {
+    if (args.length !== 4) {
+      console.error('Usage: bunx dff-script pg-db-create <host:port:db> <user:pass> <su:supass>');
+      process.exitCode = 1;
+      return;
+    }
+    
+    // Parse arguments
+    const [hostPortDb, userPass, suSupass] = args.slice(1);
+    
+    const [host, port, db] = hostPortDb.split(':');
+    const [user, pass] = userPass.split(':');
+    const [su, suPass] = suSupass.split(':');
+    
+    if (!host || !port || !db || !user || !pass || !su || !suPass) {
+      console.error('Error: All parameters must be in format host:port:db, user:pass, su:supass');
+      process.exitCode = 1;
+      return;
+    }
+    
+    // Create PostgreSQL database and user using the dedicated function
+    try {
+      await createPostgresDB(host, port, db, user, pass, su, suPass);
+    } catch (error) {
+      console.error('Failed to create PostgreSQL database:', error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+    return;
+  }
+  
+  const install = args.includes('--install');
+  const words = args.filter(arg => arg !== '--install');
   try {
     const getText = deps.fetchText ?? fetchText;
-    if (args[0] === 'list' && args.length === 1) {
-      const commands = mappingCommands(await loadMapping(getText));
+    if (words[0] === 'list' && words.length === 1) {
+      const indexed = (await loadTypeIndex(getText)).map(type => `hbs-${type}`);
+      const commands = [...new Set([...mappingCommands(await loadMapping(getText)), ...indexed])];
       console.log('Available commands:');
       for (const command of commands) console.log(`  ${command}`);
       console.log('\nRun: bunx dff-script hbs-<type> [data]');
       return;
     }
-    const type = hbsTypeFromCommand(args[0] ?? '');
-    if (!type || args.length > 2) {
+    const type = hbsTypeFromCommand(words[0] ?? '');
+    if (!type || words.length > 2 || (install && !isSharedLibType(type))) {
       console.error(usage);
       process.exitCode = 1;
       return;
     }
-    const data = args[1] ? parseData(args[1]) : {};
+    const raw = words[1];
+    const data = raw ? (isSharedLibType(type) ? parseSharedLibData(raw) : parseData(raw)) : {};
     const { created, skipped } = await generateHbs(type, data, process.cwd(), deps);
     console.log(`DFF ${toPascalCase(type)}`);
     if (created.length) console.log(created.map(file => `Created ${file}`).join('\n'));
     if (skipped.length) console.log(skipped.map(file => `Skipped ${file} (already exists)`).join('\n'));
     if (!created.length && !skipped.length) console.log('No files mapped for this type.');
+    if (install) {
+      const projectDir = join(process.cwd(), sharedLibAppDir(type, data));
+      await installProject(type, projectDir, String(data.libSpec ?? 'latest'));
+    }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 1;

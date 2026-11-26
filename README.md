@@ -10,7 +10,7 @@ bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
 bunx dff-script hbs-web-module user
 ```
 
-`list` reads [mapping.csv](https://github.com/dfftech/sss-hbs/blob/main/mapping.csv) and prints every type with an `hbs-` prefix, for example `hbs-cd-config`, `hbs-cd-ms`, and `hbs-gitignore`.
+`list` reads [types.csv](https://github.com/dfftech/sss-hbs/blob/main/types.csv) (and the optional top-level `mapping.csv`) and prints every type with an `hbs-` prefix, for example `hbs-cd-config`, `hbs-cd-ms`, `hbs-ops`, `hbs-shared-lib-pg` and `hbs-gitignore`.
 
 Unquoted object keys are also accepted:
 
@@ -47,7 +47,7 @@ bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-ms dff:astropeace:auth:ms
 bun /Volumes/work/github/dff-script/dist/cli.js hbs-web-module user
 ```
 
-`list` and each `hbs-<type>` command start from [mapping.csv](https://github.com/dfftech/sss-hbs/blob/main/mapping.csv). The `hbs-` prefix is stripped to get the mapping type (`hbs-cd-ms` → `cd-ms`). Matching rows drive path, filename prefix, overwrite, and whether the file is rendered.
+Each type has its own mapping file, `<type>/mapping.csv` in [sss-hbs](https://github.com/dfftech/sss-hbs); `list` starts from `types.csv`. The `hbs-` prefix is stripped to get the mapping type (`hbs-cd-ms` → `cd-ms`). Its rows drive path, filename prefix, overwrite, and whether the file is rendered. A top-level `mapping.csv` is optional and only used for types without their own file.
 
 | Column | Role |
 | --- | --- |
@@ -57,3 +57,52 @@ bun /Volumes/work/github/dff-script/dist/cli.js hbs-web-module user
 | `prefix` | Optional Handlebars prefix rendered with `CallHbs` |
 | `overwrite` | `true` replaces an existing file; `false` leaves it in place |
 | `hbs` | `true` renders the template with `CallHbs`; `false` copies it as-is |
+
+## Projects: shared-lib-pg and shared-lib-web
+
+These types create a whole project in a new folder of the current directory (they replace `shared-lib-pg.sh` and
+`shared-lib-web.sh`). The `.hbs` templates are in [sss-hbs](https://github.com/dfftech/sss-hbs) (`<type>/<file>.hbs`),
+and their mapping (type, folder, file name, prefix, overwrite, hbs) is
+in one CSV per type, next to the templates (`shared-lib-pg/mapping.csv`, `shared-lib-web-spa/mapping.csv`, ...), with
+the same columns as [mapping.csv](https://github.com/dfftech/sss-hbs/blob/main/mapping.csv). Files are rendered with
+`CallHbs` from `dff-util`.
+
+### One mapping file per type
+
+Every type (`cd-config`, `cd-ms`, `gitignore`, `encore-ops`, `ops`, `shared-lib-*`) has `<type>/mapping.csv` in sss-hbs.
+`hbs-<type>` reads that file first and falls back to rows of a top-level `mapping.csv`, which is optional (a missing file is ignored). `types.csv` (header `type`) lists the
+types that have their own file, so `list` shows them. To add a type: create `<type>/<file>.hbs` and `<type>/mapping.csv`, then
+add the type name to `types.csv`; no dff-script release is needed.
+
+`ops` holds the old flat templates (`ops/<name>.hbs`; mapping `name` is `template|output file`):
+
+```sh
+bunx dff-script hbs-ops '{"tenant":"dff","module":"astropeace","name":"auth","type":"ms","token":"...","url":"auth.example.com","addon":{"ns":"dev","port":3000,"url":"api.example.com","branch":"dev"}}'
+```
+
+```sh
+cd /Volumes/work/poc
+bunx dff-script hbs-shared-lib-pg main-ms:ORG_CODE:4000 --install   # ./<org_code>-main-ms  (Bun + Elysia + Drizzle service)
+bunx dff-script hbs-shared-lib-web-shell web-shell:ORG:9000         # ./web-shell
+bunx dff-script hbs-shared-lib-web-mfe web-orders:ORG:5190          # ./web-orders
+bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN              # ./web-admin
+```
+
+Data is `name[:BASE[:port]]` or JSON (`{"name":"main-ms","base":"ORG_CODE","port":4000,"libSpec":"latest"}`). `ORG_CODE` stands for your organisation code.
+
+| Type | Folder | Default base | Default port |
+| --- | --- | --- | --- |
+| `shared-lib-pg` | `<base>-<name>` (ORG_CODE + `main-ms` = `org_code-main-ms`) | `CORE` | 4000 |
+| `shared-lib-web-spa` | `<name>` | `ORG` | 5173 |
+| `shared-lib-web-shell` | `<name>` | `ORG` | 9000 |
+| `shared-lib-web-mfe` | `<name>` | `ORG` | 5187 |
+
+- Existing files are kept (`overwrite` is `false`), so running the command again only adds missing files.
+- `--install` adds the packages `package.json` does not list yet, installs (`bun` for the service, `npm` for the web
+  projects) and makes the first git commit of a new repo. Without it only the files are written.
+- Mapping `name` accepts `template|file`: `src.modules.a.hooks.data.ts|data.ts` reads the template
+  `src.modules.a.hooks.data.ts.hbs` and writes `data.ts` (used where one folder-less template name would repeat).
+- Templates use `{{{app}}}`, `{{{base}}}`, `{{{baseLower}}}`, `{{{port}}}`, `{{{previewPort}}}` and `{{{libSpec}}}`.
+  Files without placeholders have `hbs=false` and are copied as they are; in rendered files a literal `{{` is written `\{{`.
+
+Tests: `bun test`. To also render the real templates with Handlebars: `SSS_HBS_DIR=/path/to/sss-hbs bun test`.

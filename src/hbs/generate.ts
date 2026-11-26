@@ -1,6 +1,7 @@
 import { CallHbs, type RequestBodyType } from 'dff-util';
 import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fetchText, HBS_BASE, loadMapping, type FetchText, type MappingRow } from './mapping';
+import { fetchText, HBS_BASE, loadTypeMapping, outputName, templateName, type FetchText, type MappingRow } from './mapping';
+import { isSharedLibType, prepareSharedLibData } from './shared-lib';
 
 export type HbsData = RequestBodyType;
 
@@ -22,10 +23,11 @@ export async function generateHbs(
 ): Promise<GenerateResult> {
   const getText = deps.fetchText ?? fetchText;
   const render = deps.render ?? renderHbs;
-  const rows = (await loadMapping(getText)).filter(row => row.type === type);
+  const rows = await loadTypeMapping(type, getText);
   if (!rows.length) throw new Error(`Unknown type: ${type}. Run list to see available hbs commands.`);
   const root = resolve(cwd);
-  const planned = await Promise.all(rows.map(row => planFile(row, data, root, getText, render)));
+  const values = isSharedLibType(type) ? prepareSharedLibData(type, data) : data;
+  const planned = await Promise.all(rows.map(row => planFile(row, values, root, getText, render)));
 
   for (const file of planned) await assertSafePath(root, file.path, file.relative);
   const created: string[] = [];
@@ -73,13 +75,13 @@ async function planFile(
   getText: FetchText,
   render: (template: string, data: HbsData) => string | Promise<string>,
 ) {
-  const source = `${HBS_BASE}/${row.type}/${row.name}.hbs`;
+  const source = `${HBS_BASE}/${row.type}/${templateName(row)}.hbs`;
   const template = await getText(source);
   const content = row.hbs ? await render(template, data) : template;
   const path = row.path.includes('{{') ? await render(row.path, data) : row.path;
   const prefix = row.prefix.includes('{{') ? await render(row.prefix, data) : row.prefix;
   if (/[\\/]/.test(prefix)) throw new Error(`Prefix must not contain path separators: ${prefix}`);
-  const relativePath = join(path, `${prefix}${row.name}`);
+  const relativePath = join(path, `${prefix}${outputName(row)}`);
   return { ...row, content, relative: relativePath, path: join(root, relativePath) };
 }
 
