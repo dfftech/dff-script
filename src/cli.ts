@@ -7,6 +7,7 @@ import { isSharedLibType, parseSharedLibData, sharedLibAppDir } from './hbs/shar
 import { join } from 'node:path';
 import { execSync } from 'node:child_process';
 import { createPostgresDB } from './pg/pg-db-create';
+import { gitlabScripts, runGitlab } from './gitlab/gitlab';
 
 const usage = `Usage: bunx dff-script <list|hbs-<type>> [data] [--install]
 Generate files from sss-hbs mapping in the current directory.
@@ -20,7 +21,13 @@ Projects (data: name[:BASE[:port]] or JSON; --install runs the package install a
   bunx dff-script hbs-shared-lib-pg main-ms:ORG_CODE:4000 --install   -> ./<org_code>-main-ms
   bunx dff-script hbs-shared-lib-web-shell web-shell:ORG:9000
   bunx dff-script hbs-shared-lib-web-mfe web-orders:ORG:5190
-  bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN`;
+  bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN
+
+GitLab (token from GITLAB_TOKEN env):
+  bunx dff-script gitlab-get-projects <group_id> [local_path]   (default: current folder)
+  bunx dff-script gitlab-set-project <group_id> [project_path]      (dev/qat/stg/prd branches; default: current folder name)
+  bunx dff-script gitlab-set-project-sb <group_id> [project_path]   (single main branch; default: current folder name)
+  set-project commands add .gitignore from sss-hbs when missing (same as hbs-gitignore).`;
 
 export async function run(args = process.argv.slice(2), deps: GenerateDeps = {}) {
   if (!args.length || (args.length === 1 && ['--help', '-h'].includes(args[0]!))) {
@@ -28,6 +35,16 @@ export async function run(args = process.argv.slice(2), deps: GenerateDeps = {})
     return;
   }
   
+  if (args[0]! in gitlabScripts) {
+    try {
+      process.exitCode = await runGitlab(args[0]!, args.slice(1));
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+    return;
+  }
+
   // Handle pg-db-create command
   if (args[0] === 'pg-db-create') {
     if (args.length !== 4) {

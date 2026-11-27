@@ -105,4 +105,35 @@ Data is `name[:BASE[:port]]` or JSON (`{"name":"main-ms","base":"ORG_CODE","port
 - Templates use `{{{app}}}`, `{{{base}}}`, `{{{baseLower}}}`, `{{{port}}}`, `{{{previewPort}}}` and `{{{libSpec}}}`.
   Files without placeholders have `hbs=false` and are copied as they are; in rendered files a literal `{{` is written `\{{`.
 
+## GitLab: projects and branches
+
+Set the token once in your shell (it is never stored in the package):
+
+```sh
+export GITLAB_TOKEN=glpat-xxxx
+```
+
+```sh
+cd /Volumes/work/group/dff-ops
+bunx dff-script gitlab-get-projects 120757592                              # clone all projects of the group into the current folder (skips existing)
+
+cd /Volumes/work/group/ramorg-edu/academy-auth-ms
+bunx dff-script gitlab-set-project 118177136                               # project = current folder name; dev/qat/stg/prd branches, dev default
+
+cd /Volumes/work/group/dff-seguria/seguria-migrate
+bunx dff-script gitlab-set-project-sb 119132545                            # project = current folder name; single protected main branch
+```
+
+Pass a project name as the second argument to use a different name.
+
+Run these inside the project folder. After setting up the GitLab project they push the folder's files:
+
+- If the folder has no `.gitignore`, it is added from sss-hbs first (same as `bunx dff-script hbs-gitignore`).
+- An existing `.git` in the folder is deleted, so the old local history is gone.
+- A new repo is created on top of the remote branch, all files are added (`.gitignore` is respected) and pushed to `dev`
+  (`gitlab-set-project`) or `main` (`gitlab-set-project-sb`). The pushed branch then matches the folder, so remote files
+  the folder doesn't have (such as the generated README) are removed in that commit.
+- They refuse to run from your home folder or `/`.
+
+
 Tests: `bun test`. To also render the real templates with Handlebars: `SSS_HBS_DIR=/path/to/sss-hbs bun test`.
