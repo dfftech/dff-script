@@ -82,24 +82,26 @@ bunx dff-script hbs-ops '{"tenant":"dff","module":"astropeace","name":"auth","ty
 
 ```sh
 cd /Volumes/work/poc
-bunx dff-script hbs-shared-lib-pg main-ms:ORG_CODE:4000 --install   # ./<org_code>-main-ms  (Bun + Elysia + Drizzle service)
-bunx dff-script hbs-shared-lib-web-shell web-shell:ORG:9000         # ./web-shell
-bunx dff-script hbs-shared-lib-web-mfe web-orders:ORG:5190          # ./web-orders
-bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN              # ./web-admin
+bunx dff-script hbs-shared-lib-pg dtf:ORG_CODE:main:ms --install     # ./<org_code>-main-ms  (Bun + Elysia + Drizzle service)
+bunx dff-script hbs-shared-lib-web-shell dtf:ORG:web-shell         # ./web-shell
+bunx dff-script hbs-shared-lib-web-mfe dtf:ORG:web-orders          # ./web-orders
+bunx dff-script hbs-shared-lib-web-spa dtf:ADMIN:web-admin         # ./web-admin
 ```
 
-Data is `name[:BASE[:port[:tenant]]]` or JSON (`{"name":"main-ms","base":"ORG_CODE","port":4000,"libSpec":"latest"}`). `ORG_CODE` stands for your organisation code.
+Data is `tenant:module:name:type` (tenant `dtf`, module = organisation code, name `main`, type `ms`, so `dtf:ORG_CODE:main:ms` -> `org_code-main-ms`; for `shared-lib-pg` the type defaults to `ms` when omitted) or JSON (`{"tenant":"dtf","module":"ORG_CODE","name":"main","type":"ms","libSpec":"latest"}`). The port is always the default for the type (table below); only JSON `port` overrides it. `ORG_CODE` stands for your organisation code.
 
 | Type | Folder | Default base | Default port |
 | --- | --- | --- | --- |
-| `shared-lib-pg` | `<base>-<name>` (ORG_CODE + `main-ms` = `org_code-main-ms`) | `CORE` | 4000 |
+| `shared-lib-pg` | `<module>-<name>-ms` (ORG_CODE + `main` = `org_code-main-ms`) | `CORE` | 4000 |
 | `shared-lib-web-spa` | `<name>` | `ORG` | 5173 |
 | `shared-lib-web-shell` | `<name>` | `ORG` | 9000 |
 | `shared-lib-web-mfe` | `<name>` | `ORG` | 5187 |
 
-- `shared-lib-pg` also writes `.gitlab-ci.yml` (kaniko build, then update the image tag in the CD repo). Its values are dynamic:
-  runner tag `<tenant>-<base>`, CD project `<tenant>-<base>/<base>-cd`, CD file `<project>.deploy.yaml`, with data `tenant`
-  (optional, for example `dtf`), `cdBranch` (default `main`) and `cdPath` (default `dev`). The pipeline builds `./Dockerfile`
+- Every shared-lib type writes `.gitlab-ci.yml`, a `Dockerfile` and an allow-list `.dockerignore`. `shared-lib-pg`: Bun distroless image (port 8080). Web types (Vite, not Next.js): Bun build, then `nginx:1.31-alpine` serving `dist/` on port 80 (nginx config written by a single-line `RUN`, Kaniko-safe: SPA fallback for spa/shell, CORS for mfe). At container start `REACT_APP_*` variables are written to `env.js` (`window.env`), so settings change without a rebuild.
+- The `.gitlab-ci.yml` (kaniko build, then update the image tag in the CD repo). Its values come from
+  `tenant:module:name:type` (for example `dtf:ORG_CODE:main:ms`): runner tag and group `{{tenant}}-{{module}}` = `dtf-org_code`, CD project
+  `dtf-org_code/org_code-cd`, CD file `org_code-main-ms.deploy.yaml`. `tenant` is required.
+  JSON `cdBranch` (default `main`) and `cdPath` (default `dev`) change the CD branch and folder. The pipeline builds `./Dockerfile`
   and needs the `GITLAB_PUSH_TOKEN` variable in GitLab.
 - Existing files are kept (`overwrite` is `false`), so running the command again only adds missing files.
 - `--install` adds the packages `package.json` does not list yet, installs (`bun` for the service, `npm` for the web

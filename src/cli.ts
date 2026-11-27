@@ -17,11 +17,11 @@ Example:
   bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
   bunx dff-script hbs-web-module user
 
-Projects (data: name[:BASE[:port]] or JSON; --install runs the package install and git init):
-  bunx dff-script hbs-shared-lib-pg main-ms:ORG_CODE:4000 --install   -> ./<org_code>-main-ms
-  bunx dff-script hbs-shared-lib-web-shell web-shell:ORG:9000
-  bunx dff-script hbs-shared-lib-web-mfe web-orders:ORG:5190
-  bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN
+Projects (data: tenant:module:name[:type] or JSON; port is the default for each type; --install runs the package install and git init):
+  bunx dff-script hbs-shared-lib-pg dtf:ORG_CODE:main:ms --install   -> ./<org_code>-main-ms
+  bunx dff-script hbs-shared-lib-web-shell dtf:ORG:web-shell
+  bunx dff-script hbs-shared-lib-web-mfe dtf:ORG:web-orders
+  bunx dff-script hbs-shared-lib-web-spa dtf:ADMIN:web-admin
 
 GitLab (token from GITLAB_TOKEN env):
   bunx dff-script gitlab-get-projects <group_id> [local_path]   (default: current folder)
