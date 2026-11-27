@@ -60,6 +60,16 @@ test('prepareSharedLibData names the project <base>-<name> for the service and k
   expect(prepareSharedLibData('shared-lib-pg', { name: 'x', port: 5010 }).port).toBe('5010');
 });
 
+test('prepareSharedLibData derives the GitLab values (runner tag, CD project, CD file) from tenant, base and name', () => {
+  const withTenant = prepareSharedLibData('shared-lib-pg', { name: 'main-ms', base: 'ACME', tenant: 'DTF' });
+  expect(withTenant).toMatchObject({
+    tenant: 'dtf', group: 'dtf-acme', cdProject: 'dtf-acme/acme-cd', cdFile: 'acme-main-ms.deploy.yaml', cdBranch: 'main', cdPath: 'dev',
+  });
+  const noTenant = prepareSharedLibData('shared-lib-pg', { name: 'main-ms', base: 'ACME', cdBranch: 'dev', cdPath: 'prod' });
+  expect(noTenant).toMatchObject({ group: 'acme', cdProject: 'acme/acme-cd', cdBranch: 'dev', cdPath: 'prod' });
+  expect(() => prepareSharedLibData('shared-lib-pg', { name: 'x', tenant: 'Bad Tenant' })).toThrow('must be lowercase');
+});
+
 test('prepareSharedLibData rejects bad values with the messages of the old scripts', () => {
   expect(() => prepareSharedLibData('shared-lib-pg', {})).toThrow('Missing name');
   expect(() => prepareSharedLibData('shared-lib-pg', { name: 'Main_MS' })).toThrow('must be lowercase');
@@ -73,7 +83,8 @@ test('parseSharedLibData reads name[:BASE[:port]] and JSON', () => {
   expect(parseSharedLibData('main-ms')).toEqual({ name: 'main-ms' });
   expect(parseSharedLibData('{"name":"a","base":"B"}')).toEqual({ name: 'a', base: 'B' });
   expect(parseSharedLibData('{name:"a", port:5000}')).toEqual({ name: 'a', port: 5000 });
-  expect(() => parseSharedLibData('a:B:1:2')).toThrow('Data must be');
+  expect(parseSharedLibData('main-ms:ACME:4010:dtf')).toEqual({ name: 'main-ms', base: 'ACME', port: '4010', tenant: 'dtf' });
+  expect(() => parseSharedLibData('a:B:1:2:3')).toThrow('Data must be');
   expect(() => parseSharedLibData('a:')).toThrow('Data must be');
 });
 
@@ -267,4 +278,23 @@ real('every other type of types.csv renders (cd-*, ops, encore-ops, gitignore)',
   expect(created).toContain('ops/kube/astropeace-auth-ms.deploy.yaml');
   expect(created).toContain('Jenkinsfile');
   expect(await readFile(join(dir, 'ops/kube/astropeace-auth-ms.deploy.yaml'), 'utf8')).toContain('astropeace-auth-ms-deploy');
+});
+
+real('shared-lib-pg writes .gitlab-ci.yml with a dynamic runner tag, CD project and CD file', async () => {
+  const Handlebars = (await import('handlebars')).default;
+  const realFetch = async (url: string) => {
+    const path = url.replace(/^https:\/\/raw\.githubusercontent\.com\/dfftech\/sss-hbs\/main\//, '');
+    return readFile(join(sssDir!, path), 'utf8');
+  };
+  const hbs = (template: string, values: HbsData) => Handlebars.compile(template)(values);
+  const dir = await temp();
+  await generateHbs('shared-lib-pg', parseSharedLibData('main-ms:ACME:4020:dtf'), dir, { fetchText: realFetch, render: hbs });
+  const ci = await readFile(join(dir, 'acme-main-ms/.gitlab-ci.yml'), 'utf8');
+  expect(ci).toContain('tags:\n    - dtf-acme\n');
+  expect(ci).toContain('CD_PROJECT_ID: "dtf-acme/acme-cd"');
+  expect(ci).toContain('CD_BRANCH: "main"');
+  expect(ci).toContain('CD_PATH: "dev"');
+  expect(ci).toContain('CD_FILE_NAME: "acme-main-ms.deploy.yaml"');
+  expect(ci).toContain('--dockerfile "${CI_PROJECT_DIR}/Dockerfile"');
+  expect(ci).not.toContain('{{');
 });

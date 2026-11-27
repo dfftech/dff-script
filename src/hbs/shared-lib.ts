@@ -13,13 +13,13 @@ const SPECS: Record<string, SharedLibSpec> = {
   'shared-lib-web-mfe': { baseDefault: 'ORG', portDefault: 5187, prefixed: false },
 };
 
-const SHORTHAND_ERROR = 'Data must be a JSON object or name[:BASE[:port]], for example main-ms:ORG_CODE:4000.';
+const SHORTHAND_ERROR = 'Data must be a JSON object or name[:BASE[:port[:tenant]]], for example main-ms:ORG_CODE:4000:tenant.';
 
 export function isSharedLibType(type: string): boolean {
   return type in SPECS;
 }
 
-/** "name", "name:BASE" or "name:BASE:port" (also as a JSON object with name, base, port, libSpec). */
+/** "name", "name:BASE", "name:BASE:port" or "name:BASE:port:tenant" (also as a JSON object with name, base, port, tenant, libSpec). */
 export function parseSharedLibData(raw: string): SharedLibData {
   const text = raw.trim();
   if (text.startsWith('{')) {
@@ -29,8 +29,8 @@ export function parseSharedLibData(raw: string): SharedLibData {
     return parsed as SharedLibData;
   }
   const parts = text.replace(/^"|"$/g, '').split(':');
-  if (parts.length > 3 || parts.some(part => !part)) throw new Error(SHORTHAND_ERROR);
-  const keys = ['name', 'base', 'port'] as const;
+  if (parts.length > 4 || parts.some(part => !part)) throw new Error(SHORTHAND_ERROR);
+  const keys = ['name', 'base', 'port', 'tenant'] as const;
   return Object.fromEntries(parts.map((part, index) => [keys[index], part])) as SharedLibData;
 }
 
@@ -55,8 +55,21 @@ export function prepareSharedLibData(type: string, data: SharedLibData): SharedL
   if (!/^[0-9]{2,5}$/.test(port)) throw new Error(`Port '${port}' must be a number, for example ${spec.portDefault}.`);
 
   const app = spec.prefixed && !name.startsWith(`${baseLower}-`) ? `${baseLower}-${name}` : name;
+
+  // GitLab: runner tag + group = <tenant>-<base-lower> (just <base-lower> without a tenant); CD repo = <group>/<base-lower>-cd
+  const tenant = text(data.tenant).toLowerCase();
+  if (tenant && !/^[a-z0-9][a-z0-9-]*$/.test(tenant)) {
+    throw new Error(`Tenant '${tenant}' must be lowercase (letters, digits, -), for example dtf.`);
+  }
+  const group = tenant ? `${tenant}-${baseLower}` : baseLower;
   return {
     ...data,
+    tenant,
+    group,
+    cdProject: `${group}/${baseLower}-cd`,
+    cdBranch: text(data.cdBranch) || 'main',
+    cdPath: text(data.cdPath) || 'dev',
+    cdFile: `${app}.deploy.yaml`,
     name,
     base,
     baseLower,

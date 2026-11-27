@@ -88,7 +88,7 @@ bunx dff-script hbs-shared-lib-web-mfe web-orders:ORG:5190          # ./web-orde
 bunx dff-script hbs-shared-lib-web-spa web-admin:ADMIN              # ./web-admin
 ```
 
-Data is `name[:BASE[:port]]` or JSON (`{"name":"main-ms","base":"ORG_CODE","port":4000,"libSpec":"latest"}`). `ORG_CODE` stands for your organisation code.
+Data is `name[:BASE[:port[:tenant]]]` or JSON (`{"name":"main-ms","base":"ORG_CODE","port":4000,"libSpec":"latest"}`). `ORG_CODE` stands for your organisation code.
 
 | Type | Folder | Default base | Default port |
 | --- | --- | --- | --- |
@@ -97,6 +97,10 @@ Data is `name[:BASE[:port]]` or JSON (`{"name":"main-ms","base":"ORG_CODE","port
 | `shared-lib-web-shell` | `<name>` | `ORG` | 9000 |
 | `shared-lib-web-mfe` | `<name>` | `ORG` | 5187 |
 
+- `shared-lib-pg` also writes `.gitlab-ci.yml` (kaniko build, then update the image tag in the CD repo). Its values are dynamic:
+  runner tag `<tenant>-<base>`, CD project `<tenant>-<base>/<base>-cd`, CD file `<project>.deploy.yaml`, with data `tenant`
+  (optional, for example `dtf`), `cdBranch` (default `main`) and `cdPath` (default `dev`). The pipeline builds `./Dockerfile`
+  and needs the `GITLAB_PUSH_TOKEN` variable in GitLab.
 - Existing files are kept (`overwrite` is `false`), so running the command again only adds missing files.
 - `--install` adds the packages `package.json` does not list yet, installs (`bun` for the service, `npm` for the web
   projects) and makes the first git commit of a new repo. Without it only the files are written.
