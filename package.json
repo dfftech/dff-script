@@ -1,6 +1,6 @@
 {
   "name": "dff-script",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "Generate files from sss-hbs templates with Bun",
   "bin": {
@@ -19,7 +19,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "dff-util": "1.4.4"
+    "dff-util": "1.5.0"
   },
   "devDependencies": {
     "@types/bun": "1.4.0",
