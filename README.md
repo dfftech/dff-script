@@ -12,6 +12,11 @@ bunx dff-script hbs-web-module user
 
 `list` reads [hbs.csv](https://github.com/dfftech/sss-hbs/blob/main/hbs.csv) (and the optional top-level `mapping.csv`) and prints every type with an `hbs-` prefix, for example `hbs-cd-config`, `hbs-cd-ms`, `hbs-ops`, `hbs-shared-lib-pg` and `hbs-gitignore`.
 
+`dump-<id>` copies a folder (with its sub-folders) or a single file listed in sss-hbs [dump.csv](https://github.com/dfftech/sss-hbs/blob/main/dump.csv) (`id,path`) into the same path under the current directory. A missing folder is created; files that already exist are skipped.
+```sh
+bunx dff-script dump-migrations   # ./assets/migrations
+bunx dff-script dump-env          # ./assets/docs/rest/.env
+```
 Unquoted object keys are also accepted:
 
 ```sh

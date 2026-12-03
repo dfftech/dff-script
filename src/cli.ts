@@ -2,6 +2,7 @@
 import { toPascalCase } from 'dff-util';
 import { generateHbs, hbsTypeFromCommand, parseData, type GenerateDeps } from './hbs/generate';
 import { fetchText, loadMapping, loadTypeIndex, mappingCommands } from './hbs/mapping';
+import { dumpIdFromCommand, dumpPath, loadDump, type DumpDeps } from './hbs/dump';
 import { installProject } from './hbs/install';
 import { isSharedLibType, parseSharedLibData, sharedLibAppDir } from './hbs/shared-lib';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { execSync } from 'node:child_process';
 import { createPostgresDB } from './pg/pg-db-create';
 import { gitlabScripts, runGitlab } from './gitlab/gitlab';
 
-const usage = `Usage: bunx dff-script <list|hbs-<type>> [data] [--install]
+const usage = `Usage: bunx dff-script <list|hbs-<type>|dump-<id>> [data] [--install]
 Generate files from sss-hbs mapping in the current directory.
 
 Example:
@@ -17,6 +18,9 @@ Example:
   bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
   bunx dff-script hbs-web-module user
 
+Dump (copies the folder or file listed in sss-hbs dump.csv into the same path here; existing files are kept):
+  bunx dff-script dump-migrations   -> ./assets/migrations
+  bunx dff-script dump-env          -> ./assets/docs/rest/.env
 Projects (data: tenant:module:name[:type] or JSON; port is the default for each type; --install runs the package install and git init):
   bunx dff-script hbs-shared-lib-pg dtf:ORG_CODE:main:ms --install   -> ./<org_code>-main-ms
   bunx dff-script hbs-shared-lib-web-shell dtf:ORG:web-shell
@@ -29,7 +33,7 @@ GitLab (token from GITLAB_TOKEN env):
   bunx dff-script gitlab-set-project-sb <group_id> [project_path]   (single main branch; default: current folder name)
   set-project commands add .gitignore from sss-hbs when missing (same as hbs-gitignore).`;
 
-export async function run(args = process.argv.slice(2), deps: GenerateDeps = {}) {
+export async function run(args = process.argv.slice(2), deps: GenerateDeps & DumpDeps = {}) {
   if (!args.length || (args.length === 1 && ['--help', '-h'].includes(args[0]!))) {
     console.log(usage);
     return;
@@ -86,6 +90,24 @@ export async function run(args = process.argv.slice(2), deps: GenerateDeps = {})
       console.log('Available commands:');
       for (const command of commands) console.log(`  ${command}`);
       console.log('\nRun: bunx dff-script hbs-<type> [data]');
+      const dumps = await loadDump(getText).catch(() => []);
+      if (dumps.length) {
+        console.log('\nDump commands:');
+        for (const item of dumps) console.log(`  dump-${item.id}  (${item.path})`);
+      }
+      return;
+    }
+    const dumpId = dumpIdFromCommand(words[0] ?? '');
+    if (dumpId) {
+      if (words.length > 1) {
+        console.error(usage);
+        process.exitCode = 1;
+        return;
+      }
+      const { created, skipped } = await dumpPath(dumpId, process.cwd(), deps);
+      console.log(`DFF Dump ${dumpId}`);
+      if (created.length) console.log(created.map(file => `Created ${file}`).join('\n'));
+      if (skipped.length) console.log(skipped.map(file => `Skipped ${file} (already exists)`).join('\n'));
       return;
     }
     const type = hbsTypeFromCommand(words[0] ?? '');

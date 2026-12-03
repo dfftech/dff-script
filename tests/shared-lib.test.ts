@@ -303,3 +303,26 @@ real('shared-lib-pg writes .gitlab-ci.yml with a dynamic runner tag, CD project 
   expect(ci).toContain('--dockerfile "${CI_PROJECT_DIR}/Dockerfile"');
   expect(ci).not.toContain('{{');
 });
+test('dump-<id> copies a folder with sub-folders, creates it when missing and keeps existing files', async () => {
+  const dir = await temp();
+  const tree = JSON.stringify({ tree: [
+    { path: 'assets/migrations/a.sql', type: 'blob' },
+    { path: 'assets/migrations/pg/b.sql', type: 'blob' },
+    { path: 'assets/migrations/.DS_Store', type: 'blob' },
+    { path: 'assets/docs/rest/.env', type: 'blob' },
+  ] });
+  const dumpDeps = {
+    fetchText: async (url: string) => (url.endsWith('/dump.csv') ? 'id,path\nmigrations,assets/migrations\nenv,assets/docs/rest/.env\n' : tree),
+    fetchBytes: async (url: string) => new TextEncoder().encode(`from ${url.split('/main/')[1]}`),
+  };
+  const { dumpPath } = await import('../src/hbs/dump');
+  await mkdir(join(dir, 'assets/migrations'), { recursive: true });
+  await writeFile(join(dir, 'assets/migrations/a.sql'), 'mine');
+  const first = await dumpPath('migrations', dir, dumpDeps);
+  expect(first).toEqual({ created: ['assets/migrations/pg/b.sql'], skipped: ['assets/migrations/a.sql'] });
+  expect(await readFile(join(dir, 'assets/migrations/a.sql'), 'utf8')).toBe('mine');
+  expect(existsSync(join(dir, 'assets/migrations/.DS_Store'))).toBe(false);
+  const file = await dumpPath('env', dir, dumpDeps);
+  expect(file.created).toEqual(['assets/docs/rest/.env']);
+  await expect(dumpPath('nope', dir, dumpDeps)).rejects.toThrow('Unknown dump id');
+});
