@@ -36,7 +36,7 @@ shared-lib-pg,{{app}}/src/b,b.src.dup.ts|dup.ts,,false,false
 `;
 
 async function fetchText(url: string) {
-  if (url.endsWith('/types.csv')) return 'type\nshared-lib-pg\nops\n';
+  if (url.endsWith('/hbs.csv')) return 'type\nshared-lib-pg\nops\n';
   if (url.endsWith('/shared-lib-pg/mapping.csv')) return typeCsv;
   if (url.endsWith('/mapping.csv')) return mappingCsv;
   if (url.endsWith('/shared-lib-pg/package.json.hbs')) return '{"name":"{{{app}}}","port":{{{port}}},"lib":"{{{libSpec}}}"}\n';
@@ -129,12 +129,12 @@ test('the top-level mapping.csv is optional', async () => {
   expect(lines.join('\n')).toContain('hbs-shared-lib-pg');
 });
 
-test('types.csv lists the types that have their own mapping file', async () => {
+test('hbs.csv lists the types that have their own mapping file', async () => {
   expect(await loadTypeIndex(fetchText)).toEqual(['shared-lib-pg', 'ops']);
   expect(await loadTypeIndex(async () => { throw new Error('404'); })).toEqual([]);
 });
 
-test('list shows the types of types.csv next to the mapping.csv types', async () => {
+test('list shows the types of hbs.csv next to the mapping.csv types', async () => {
   const lines: string[] = [];
   const log = console.log;
   console.log = (...args: unknown[]) => { lines.push(args.map(String).join(' ')); };
@@ -255,7 +255,7 @@ real('every shared-lib template renders cleanly with Handlebars', async () => {
   }
 });
 
-real('every other type of types.csv renders (cd-*, ops, encore-ops, gitignore)', async () => {
+real('every other type of hbs.csv renders (cd-*, ops, encore-ops, gitignore)', async () => {
   const Handlebars = (await import('handlebars')).default;
   // stand-ins for the helpers of the hosted Handlebars service
   const words = (value: unknown) => String(value ?? '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[^A-Za-z0-9]+/).filter(Boolean);

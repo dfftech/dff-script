@@ -58,9 +58,9 @@ export async function loadTypeMapping(type: string, getText: FetchText = fetchTe
   return (await loadMapping(getText)).filter(row => row.type === type);
 }
 
-/** types.csv: the types that have their own <type>/mapping.csv (header: type). Optional, so a missing file is ignored. */
+/** hbs.csv: the types that have their own <type>/mapping.csv (header: type). Optional, so a missing file is ignored. */
 export async function loadTypeIndex(getText: FetchText = fetchText): Promise<string[]> {
-  const csv = await optionalText(getText, `${HBS_BASE}/types.csv`);
+  const csv = await optionalText(getText, `${HBS_BASE}/hbs.csv`);
   if (!csv) return [];
   const types = csv.split(/\r?\n/).map(line => cell(line)).filter(Boolean);
   return types[0] === 'type' ? types.slice(1) : types;

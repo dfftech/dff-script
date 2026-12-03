@@ -10,7 +10,7 @@ bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
 bunx dff-script hbs-web-module user
 ```
 
-`list` reads [types.csv](https://github.com/dfftech/sss-hbs/blob/main/types.csv) (and the optional top-level `mapping.csv`) and prints every type with an `hbs-` prefix, for example `hbs-cd-config`, `hbs-cd-ms`, `hbs-ops`, `hbs-shared-lib-pg` and `hbs-gitignore`.
+`list` reads [hbs.csv](https://github.com/dfftech/sss-hbs/blob/main/hbs.csv) (and the optional top-level `mapping.csv`) and prints every type with an `hbs-` prefix, for example `hbs-cd-config`, `hbs-cd-ms`, `hbs-ops`, `hbs-shared-lib-pg` and `hbs-gitignore`.
 
 Unquoted object keys are also accepted:
 
@@ -47,7 +47,7 @@ bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-ms dff:astropeace:auth:ms
 bun /Volumes/work/github/dff-script/dist/cli.js hbs-web-module user
 ```
 
-Each type has its own mapping file, `<type>/mapping.csv` in [sss-hbs](https://github.com/dfftech/sss-hbs); `list` starts from `types.csv`. The `hbs-` prefix is stripped to get the mapping type (`hbs-cd-ms` → `cd-ms`). Its rows drive path, filename prefix, overwrite, and whether the file is rendered. A top-level `mapping.csv` is optional and only used for types without their own file.
+Each type has its own mapping file, `<type>/mapping.csv` in [sss-hbs](https://github.com/dfftech/sss-hbs); `list` starts from `hbs.csv`. The `hbs-` prefix is stripped to get the mapping type (`hbs-cd-ms` → `cd-ms`). Its rows drive path, filename prefix, overwrite, and whether the file is rendered. A top-level `mapping.csv` is optional and only used for types without their own file.
 
 | Column | Role |
 | --- | --- |
@@ -70,9 +70,9 @@ the same columns as [mapping.csv](https://github.com/dfftech/sss-hbs/blob/main/m
 ### One mapping file per type
 
 Every type (`cd-config`, `cd-ms`, `gitignore`, `encore-ops`, `ops`, `shared-lib-*`) has `<type>/mapping.csv` in sss-hbs.
-`hbs-<type>` reads that file first and falls back to rows of a top-level `mapping.csv`, which is optional (a missing file is ignored). `types.csv` (header `type`) lists the
+`hbs-<type>` reads that file first and falls back to rows of a top-level `mapping.csv`, which is optional (a missing file is ignored). `hbs.csv` (header `type`) lists the
 types that have their own file, so `list` shows them. To add a type: create `<type>/<file>.hbs` and `<type>/mapping.csv`, then
-add the type name to `types.csv`; no dff-script release is needed.
+add the type name to `hbs.csv`; no dff-script release is needed.
 
 `ops` holds the old flat templates (`ops/<name>.hbs`; mapping `name` is `template|output file`):
 
