@@ -4,9 +4,9 @@ A Bun 1.4 CLI that generates files from [sss-hbs](https://github.com/dfftech/sss
 
 ```sh
 bunx dff-script list
-bunx dff-script hbs-cd-config '{"tenant":"dff","module":"astropeace"}'
-bunx dff-script hbs-cd-ms '{"tenant":"dff","module":"astropeace","name":"auth","type":"ms"}'
-bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
+bunx dff-script hbs-cd-config '{"tenant":"TENANT","module":"astropeace"}'
+bunx dff-script hbs-cd-ms '{"tenant":"TENANT","module":"astropeace","name":"auth","type":"ms"}'
+bunx dff-script hbs-cd-ms TENANT:astropeace:auth:ms
 bunx dff-script hbs-web-module user
 ```
 
@@ -20,7 +20,7 @@ bunx dff-script dump-env          # ./assets/docs/rest/.env
 Unquoted object keys are also accepted:
 
 ```sh
-bunx dff-script hbs-cd-ms '{tenant:"dff", module:"astropeace", name:"auth", type:"ms"}'
+bunx dff-script hbs-cd-ms '{tenant:"TENANT", module:"astropeace", name:"auth", type:"ms"}'
 ```
 
 For templates that only need a `name`, a plain string is accepted as shorthand for `{"name":"..."}`:
@@ -32,9 +32,9 @@ bunx dff-script hbs-web-module user
 Colon-separated strings are also accepted as shorthand for common fields:
 
 ```sh
-bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
-bunx dff-script hbs-cd-ms dff:astropeace:auth
-bunx dff-script hbs-cd-config dff:astropeace
+bunx dff-script hbs-cd-ms TENANT:astropeace:auth:ms
+bunx dff-script hbs-cd-ms TENANT:astropeace:auth
+bunx dff-script hbs-cd-config TENANT:astropeace
 ```
 
 These map to `tenant:module:name:type`, with `name` and `type` optional. A single value like `user` or `dff` maps to `{"name":"..."}`.
@@ -46,9 +46,9 @@ bun install
 bun run build
 cd /path/to/your/app
 bun /Volumes/work/github/dff-script/dist/cli.js list
-bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-config '{"tenant":"dff","module":"astropeace"}'
-bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-ms '{"tenant":"dff","module":"astropeace","name":"auth","type":"ms"}'
-bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-ms dff:astropeace:auth:ms
+bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-config '{"tenant":"TENANT","module":"astropeace"}'
+bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-ms '{"tenant":"TENANT","module":"astropeace","name":"auth","type":"ms"}'
+bun /Volumes/work/github/dff-script/dist/cli.js hbs-cd-ms TENANT:astropeace:auth:ms
 bun /Volumes/work/github/dff-script/dist/cli.js hbs-web-module user
 ```
 
@@ -82,30 +82,34 @@ add the type name to `hbs.csv`; no dff-script release is needed.
 `ops` holds the old flat templates (`ops/<name>.hbs`; mapping `name` is `template|output file`):
 
 ```sh
-bunx dff-script hbs-ops '{"tenant":"dff","module":"astropeace","name":"auth","type":"ms","token":"...","url":"auth.example.com","addon":{"ns":"dev","port":3000,"url":"api.example.com","branch":"dev"}}'
+bunx dff-script hbs-ops '{"tenant":"TENANT","module":"astropeace","name":"auth","type":"ms","token":"...","url":"auth.example.com","addon":{"ns":"dev","port":3000,"url":"api.example.com","branch":"dev"}}'
 ```
 
 ```sh
 cd /Volumes/work/poc
-bunx dff-script hbs-shared-lib-pg dtf:ORG_CODE:main:ms --install     # ./<org_code>-main-ms  (Bun + Elysia + Drizzle service)
-bunx dff-script hbs-shared-lib-web-shell dtf:ORG:web-shell         # ./web-shell
-bunx dff-script hbs-shared-lib-web-mfe dtf:ORG:web-orders          # ./web-orders
-bunx dff-script hbs-shared-lib-web-spa dtf:ADMIN:web-admin         # ./web-admin
+bunx dff-script hbs-shared-lib-pg TENANT:ORG_CODE:main:ms --install     # ./org_code-main-ms  (Bun + Elysia + Drizzle service)
+bunx dff-script hbs-shared-lib-web-shell TENANT:ORG:web:shell         # ./org-web-shell
+bunx dff-script hbs-shared-lib-web-mfe TENANT:ORG:orders:mfe          # ./org-orders-mfe
+bunx dff-script hbs-shared-lib-web-spa TENANT:ADMIN:web:spa           # ./admin-web-spa
 ```
 
-Data is `tenant:module:name:type` (tenant `dtf`, module = organisation code, name `main`, type `ms`, so `dtf:ORG_CODE:main:ms` -> `org_code-main-ms`; for `shared-lib-pg` the type defaults to `ms` when omitted) or JSON (`{"tenant":"dtf","module":"ORG_CODE","name":"main","type":"ms","libSpec":"latest"}`). The port is always the default for the type (table below); only JSON `port` overrides it. `ORG_CODE` stands for your organisation code.
+Data is `tenant:module:name:type` (all four required: tenant `TENANT`, module = organisation code, name `main`, type `ms`, so `TENANT:ORG_CODE:main:ms` -> `org_code-main-ms`) or JSON (`{"tenant":"TENANT","module":"ORG_CODE","name":"main","type":"ms","libSpec":"latest"}`). The port is always the default for the type (table below); only JSON `port` overrides it. `ORG_CODE` stands for your organisation code.
 
 | Type | Folder | Default base | Default port |
 | --- | --- | --- | --- |
-| `shared-lib-pg` | `<module>-<name>-ms` (ORG_CODE + `main` = `org_code-main-ms`) | `CORE` | 4000 |
-| `shared-lib-web-spa` | `<name>` | `ORG` | 5173 |
-| `shared-lib-web-shell` | `<name>` | `ORG` | 9000 |
-| `shared-lib-web-mfe` | `<name>` | `ORG` | 5187 |
+| `shared-lib-pg` | `<module>-<name>-<type>` (`TENANT:ORG_CODE:main:ms` = `org_code-main-ms`) | `CORE` | 4000 |
+| `shared-lib-web-spa` | `<module>-<name>-<type>` | `ORG` | 5173 |
+| `shared-lib-web-shell` | `<module>-<name>-<type>` | `ORG` | 9000 |
+| `shared-lib-web-mfe` | `<module>-<name>-<type>` | `ORG` | 5187 |
+
+If the current folder is already named `<module>-<name>`, `<module>-<name>-<type>`, `<tenant>-<module>-<name>-<type>` or
+`<tenant>-<module>-<name>` (lower case, for example `org_code-main`, `org_code-main-ms`, `tenant-org_code-main-ms`, `tenant-org_code-main`),
+the files are written straight into it; otherwise the `<module>-<name>-<type>` folder is created and the files go inside it.
 
 - Every shared-lib type writes `.gitlab-ci.yml`, a `Dockerfile` and an allow-list `.dockerignore`. `shared-lib-pg`: Bun distroless image (port 8080). Web types (Vite, not Next.js): Bun build, then `nginx:1.31-alpine` serving `dist/` on port 80 (nginx config written by a single-line `RUN`, Kaniko-safe: SPA fallback for spa/shell, CORS for mfe). At container start `REACT_APP_*` variables are written to `env.js` (`window.env`), so settings change without a rebuild.
 - The `.gitlab-ci.yml` (kaniko build, then update the image tag in the CD repo). Its values come from
-  `tenant:module:name:type` (for example `dtf:ORG_CODE:main:ms`): runner tag and group `{{tenant}}-{{module}}` = `dtf-org_code`, CD project
-  `dtf-org_code/org_code-cd`, CD file `org_code-main-ms.deploy.yaml`. `tenant` is required.
+  `tenant:module:name:type` (for example `TENANT:ORG_CODE:main:ms`): runner tag and group `{{tenant}}-{{module}}` = `tenant-org_code`, CD project
+  `tenant-org_code/org_code-cd`, CD file `org_code-main-ms.deploy.yaml`. `tenant` is required.
   JSON `cdBranch` (default `main`) and `cdPath` (default `dev`) change the CD branch and folder. The pipeline builds `./Dockerfile`
   and needs the `GITLAB_PUSH_TOKEN` variable in GitLab.
 - Existing files are kept (`overwrite` is `false`), so running the command again only adds missing files.

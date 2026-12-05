@@ -7,7 +7,7 @@ import { run } from '../src/cli';
 import { generateHbs, type HbsData } from '../src/hbs/generate';
 import { installProject, missingPackages } from '../src/hbs/install';
 import { loadMapping, loadTypeIndex, loadTypeMapping, outputName, parseMapping, templateName } from '../src/hbs/mapping';
-import { parseSharedLibData, prepareSharedLibData, sharedLibAppDir } from '../src/hbs/shared-lib';
+import { parseSharedLibData, prepareSharedLibData, sharedLibAppDir, sharedLibInPlace } from '../src/hbs/shared-lib';
 
 const dirs: string[] = [];
 async function temp() {
@@ -47,44 +47,58 @@ async function fetchText(url: string) {
 }
 const deps = { fetchText, render };
 
-test('prepareSharedLibData names the project <base>-<name> for the service and keeps the web name', () => {
-  const pg = prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'acme' });
+test('prepareSharedLibData names every project <module>-<name>-<type>', () => {
+  const pg = prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'main', base: 'acme', type: 'ms' });
   expect(pg).toMatchObject({ app: 'acme-main-ms', base: 'ACME', baseLower: 'acme', port: '4000', libSpec: 'latest' });
-  expect(prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'acme-main-ms', base: 'ACME' }).app).toBe('acme-main-ms');
-  expect(sharedLibAppDir('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME' })).toBe('acme-main-ms');
-  expect(prepareSharedLibData('shared-lib-web-mfe', { tenant: 'dtf', name: 'web-orders' })).toMatchObject({
-    app: 'web-orders', base: 'ORG', port: '5187', previewPort: '5177',
+  expect(prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'acme-main-ms', base: 'ACME', type: 'ms' }).app).toBe('acme-main-ms');
+  expect(sharedLibAppDir('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', type: 'ms' }, tmpdir())).toBe('acme-main-ms');
+  expect(prepareSharedLibData('shared-lib-web-mfe', { tenant: 'dtf', name: 'orders', type: 'mfe' })).toMatchObject({
+    app: 'org-orders-mfe', base: 'ORG', port: '5187', previewPort: '5177',
   });
-  expect(prepareSharedLibData('shared-lib-web-shell', { tenant: 'dtf', name: 'web-shell' }).port).toBe('9000');
-  expect(prepareSharedLibData('shared-lib-web-spa', { tenant: 'dtf', name: 'web-admin' }).port).toBe('5173');
-  expect(prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x', port: 5010 }).port).toBe('5010');
+  expect(prepareSharedLibData('shared-lib-web-shell', { tenant: 'dtf', name: 'web', type: 'shell' }).port).toBe('9000');
+  expect(prepareSharedLibData('shared-lib-web-spa', { tenant: 'dtf', name: 'web', type: 'spa' }).port).toBe('5173');
+  expect(prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x', type: 'ms', port: 5010 }).port).toBe('5010');
+  expect(() => prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x' })).toThrow('Missing type');
+});
+
+test('the current folder is the project when its name is module-name[-type] or tenant-module-name[-type]', async () => {
+  const values = prepareSharedLibData('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'));
+  for (const folder of ['acme-main', 'acme-main-ms', 'dtf-acme-main-ms', 'dtf-acme-main', 'ACME-Main-MS']) {
+    expect(sharedLibInPlace(values, join('/x', folder))).toBe(true);
+    const dir = join(await temp(), folder);
+    await mkdir(dir);
+    const result = await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir, deps);
+    expect(result.created.sort()).toEqual(['.gitignore', 'package.json', 'src/a/dup.ts', 'src/b/dup.ts']);
+    expect(await readFile(join(dir, 'package.json'), 'utf8')).toBe('{"name":"acme-main-ms","port":4000,"lib":"latest"}\n');
+    expect(sharedLibAppDir('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir)).toBe('');
+  }
+  for (const folder of ['main', 'main-ms', 'acme', 'dtf-acme', 'other-main-ms']) expect(sharedLibInPlace(values, join('/x', folder))).toBe(false);
 });
 
 test('prepareSharedLibData derives the GitLab values (runner tag, CD project, CD file) from tenant, base and name', () => {
-  const withTenant = prepareSharedLibData('shared-lib-pg', { name: 'main-ms', base: 'ACME', tenant: 'DTF' });
+  const withTenant = prepareSharedLibData('shared-lib-pg', { name: 'main-ms', base: 'ACME', tenant: 'DTF', type: 'ms' });
   expect(withTenant).toMatchObject({
     tenant: 'dtf', group: 'dtf-acme', cdProject: 'dtf-acme/acme-cd', cdFile: 'acme-main-ms.deploy.yaml', cdBranch: 'main', cdPath: 'dev',
   });
-  const noTenant = prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', cdBranch: 'dev', cdPath: 'prod' });
+  const noTenant = prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', type: 'ms', cdBranch: 'dev', cdPath: 'prod' });
   expect(noTenant).toMatchObject({ group: 'dtf-acme', module: 'acme', cdBranch: 'dev', cdPath: 'prod' });
-  expect(() => prepareSharedLibData('shared-lib-pg', { name: 'main-ms', base: 'ACME' })).toThrow('Missing tenant');
-  expect(() => prepareSharedLibData('shared-lib-pg', { name: 'x', tenant: 'Bad Tenant' })).toThrow('must be lowercase');
+  expect(() => prepareSharedLibData('shared-lib-pg', { name: 'main-ms', base: 'ACME', type: 'ms' })).toThrow('Missing tenant');
+  expect(() => prepareSharedLibData('shared-lib-pg', { name: 'x', tenant: 'Bad Tenant', type: 'ms' })).toThrow('must be lowercase');
 });
 
 test('prepareSharedLibData rejects bad values with the messages of the old scripts', () => {
   expect(() => prepareSharedLibData('shared-lib-pg', {})).toThrow('Missing name');
   expect(() => prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'Main_MS' })).toThrow('must be lowercase');
-  expect(() => prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x', base: '1ABC' })).toThrow('must be letters, digits and _');
-  expect(() => prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x', port: 'abc' })).toThrow('must be a number');
+  expect(() => prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x', base: '1ABC', type: 'ms' })).toThrow('must be letters, digits and _');
+  expect(() => prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'x', port: 'abc', type: 'ms' })).toThrow('must be a number');
 });
 
-test('parseSharedLibData reads tenant:module:name and JSON', () => {
-  expect(parseSharedLibData('dtf:ACME:main')).toEqual({ tenant: 'dtf', base: 'ACME', name: 'main' });
+test('parseSharedLibData reads tenant:module:name:type and JSON', () => {
   expect(parseSharedLibData('dtf:ACME:main:ms')).toEqual({ tenant: 'dtf', base: 'ACME', name: 'main', type: 'ms' });
-  expect(prepareSharedLibData('shared-lib-pg', parseSharedLibData('dtf:ACME:main')).app).toBe('acme-main-ms');
   expect(prepareSharedLibData('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms')).app).toBe('acme-main-ms');
   expect(prepareSharedLibData('shared-lib-pg', parseSharedLibData('dtf:ACME:main:api')).app).toBe('acme-main-api');
-  expect(prepareSharedLibData('shared-lib-web-shell', parseSharedLibData('dtf:ORG:web-shell')).app).toBe('web-shell');
+  expect(prepareSharedLibData('shared-lib-web-shell', parseSharedLibData('dtf:ORG:web:shell')).app).toBe('org-web-shell');
+  expect(() => parseSharedLibData('dtf:ACME:main')).toThrow('Data must be');
   expect(parseSharedLibData('{"name":"a","base":"B"}')).toEqual({ name: 'a', base: 'B' });
   expect(parseSharedLibData('{name:"a", port:5000}')).toEqual({ name: 'a', port: 5000 });
   expect(() => parseSharedLibData('main-ms')).toThrow('Data must be');
@@ -116,7 +130,7 @@ test('the top-level mapping.csv is optional', async () => {
   expect(await loadMapping(withoutMain)).toEqual([]);
   expect(await loadTypeMapping('shared-lib-pg', withoutMain)).toHaveLength(4);
   const dir = await temp();
-  const result = await generateHbs('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME' }, dir, { fetchText: withoutMain, render });
+  const result = await generateHbs('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', type: 'ms' }, dir, { fetchText: withoutMain, render });
   expect(result.created).toHaveLength(4);
   const lines: string[] = [];
   const log = console.log;
@@ -149,7 +163,7 @@ test('list shows the types of hbs.csv next to the mapping.csv types', async () =
 
 test('hbs-shared-lib-pg creates ./<base>-<name>/..., renders and keeps duplicate names apart', async () => {
   const dir = await temp();
-  const result = await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main'), dir, deps);
+  const result = await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir, deps);
   expect(result.created.sort()).toEqual([
     'acme-main-ms/.gitignore',
     'acme-main-ms/package.json',
@@ -167,7 +181,7 @@ test('a second run keeps existing files (overwrite=false) and an invalid name wr
   const dir = await temp();
   await mkdir(join(dir, 'acme-main-ms'));
   await writeFile(join(dir, 'acme-main-ms/package.json'), 'mine');
-  const result = await generateHbs('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME' }, dir, deps);
+  const result = await generateHbs('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', type: 'ms' }, dir, deps);
   expect(result.skipped).toEqual(['acme-main-ms/package.json']);
   expect(await readFile(join(dir, 'acme-main-ms/package.json'), 'utf8')).toBe('mine');
   const other = await temp();
@@ -235,10 +249,10 @@ real('every shared-lib template renders cleanly with Handlebars', async () => {
   };
   const hbs = (template: string, values: HbsData) => Handlebars.compile(template)(values);
   const types: Array<[string, string, string]> = [
-    ['shared-lib-pg', 'dtf:ACME:main', 'acme-main-ms'],
-    ['shared-lib-web-spa', 'dtf:ADMIN:web-admin', 'web-admin'],
-    ['shared-lib-web-shell', 'dtf:ORG:web-shell', 'web-shell'],
-    ['shared-lib-web-mfe', 'dtf:ORG:web-orders', 'web-orders'],
+    ['shared-lib-pg', 'dtf:ACME:main:ms', 'acme-main-ms'],
+    ['shared-lib-web-spa', 'dtf:ADMIN:web:spa', 'admin-web-spa'],
+    ['shared-lib-web-shell', 'dtf:ORG:web:shell', 'org-web-shell'],
+    ['shared-lib-web-mfe', 'dtf:ORG:orders:mfe', 'org-orders-mfe'],
   ];
   for (const [type, input, folder] of types) {
     const dir = await temp();
@@ -293,7 +307,7 @@ real('shared-lib-pg writes .gitlab-ci.yml with a dynamic runner tag, CD project 
   };
   const hbs = (template: string, values: HbsData) => Handlebars.compile(template)(values);
   const dir = await temp();
-  await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main'), dir, { fetchText: realFetch, render: hbs });
+  await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir, { fetchText: realFetch, render: hbs });
   const ci = await readFile(join(dir, 'acme-main-ms/.gitlab-ci.yml'), 'utf8');
   expect(ci).toContain('tags:\n    - dtf-acme\n');
   expect(ci).toContain('CD_PROJECT_ID: "dtf-acme/acme-cd"');

@@ -1,7 +1,7 @@
 import { CallHbs, type RequestBodyType } from 'dff-util';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fetchText, HBS_BASE, loadTypeMapping, outputName, templateName, type FetchText, type MappingRow } from './mapping';
-import { isSharedLibType, prepareSharedLibData } from './shared-lib';
+import { isSharedLibType, prepareSharedLibData, sharedLibInPlace } from './shared-lib';
 
 export type HbsData = RequestBodyType;
 
@@ -27,7 +27,10 @@ export async function generateHbs(
   if (!rows.length) throw new Error(`Unknown type: ${type}. Run list to see available hbs commands.`);
   const root = resolve(cwd);
   const values = isSharedLibType(type) ? prepareSharedLibData(type, data) : data;
-  const planned = await Promise.all(rows.map(row => planFile(row, values, root, getText, render)));
+  // shared-lib: when cwd is already the project folder (module-name[-type], tenant-module-name[-type]),
+  // the leading <app> folder of each mapped path is dropped so the files land in cwd.
+  const inPlace = isSharedLibType(type) && sharedLibInPlace(values, root) ? String(values.app) : undefined;
+  const planned = await Promise.all(rows.map(row => planFile(row, values, root, getText, render, inPlace)));
 
   for (const file of planned) await assertSafePath(root, file.path, file.relative);
   const created: string[] = [];
@@ -74,15 +77,24 @@ async function planFile(
   root: string,
   getText: FetchText,
   render: (template: string, data: HbsData) => string | Promise<string>,
+  inPlace?: string,
 ) {
   const source = `${HBS_BASE}/${row.type}/${templateName(row)}.hbs`;
   const template = await getText(source);
   const content = row.hbs ? await render(template, data) : template;
-  const path = row.path.includes('{{') ? await render(row.path, data) : row.path;
+  const rendered = row.path.includes('{{') ? await render(row.path, data) : row.path;
+  const path = inPlace ? stripAppFolder(rendered, inPlace) : rendered;
   const prefix = row.prefix.includes('{{') ? await render(row.prefix, data) : row.prefix;
   if (/[\\/]/.test(prefix)) throw new Error(`Prefix must not contain path separators: ${prefix}`);
   const relativePath = join(path, `${prefix}${outputName(row)}`);
   return { ...row, content, relative: relativePath, path: join(root, relativePath) };
+}
+
+/** "<app>" -> ".", "<app>/src/a" -> "src/a"; other paths are kept. */
+function stripAppFolder(path: string, app: string): string {
+  const parts = path.split(/[\\/]/).filter(part => part && part !== '.');
+  if (parts[0] !== app) return path;
+  return parts.length > 1 ? parts.slice(1).join('/') : '.';
 }
 
 async function assertSafePath(root: string, path: string, name: string) {

@@ -14,18 +14,20 @@ const usage = `Usage: bunx dff-script <list|hbs-<type>|dump-<id>> [data] [--inst
 Generate files from sss-hbs mapping in the current directory.
 
 Example:
-  bunx dff-script hbs-cd-ms '{"tenant":"dff","module":"astropeace","name":"auth","type":"ms"}'
-  bunx dff-script hbs-cd-ms dff:astropeace:auth:ms
+  bunx dff-script hbs-cd-ms '{"tenant":"TENANT","module":"astropeace","name":"auth","type":"ms"}'
+  bunx dff-script hbs-cd-ms TENANT:astropeace:auth:ms
   bunx dff-script hbs-web-module user
 
 Dump (copies the folder or file listed in sss-hbs dump.csv into the same path here; existing files are kept):
   bunx dff-script dump-migrations   -> ./assets/migrations
   bunx dff-script dump-env          -> ./assets/docs/rest/.env
-Projects (data: tenant:module:name[:type] or JSON; port is the default for each type; --install runs the package install and git init):
-  bunx dff-script hbs-shared-lib-pg dtf:ORG_CODE:main:ms --install   -> ./<org_code>-main-ms
-  bunx dff-script hbs-shared-lib-web-shell dtf:ORG:web-shell
-  bunx dff-script hbs-shared-lib-web-mfe dtf:ORG:web-orders
-  bunx dff-script hbs-shared-lib-web-spa dtf:ADMIN:web-admin
+Projects (data: tenant:module:name:type or JSON; port is the default for each type; --install runs the package install and git init).
+Files go into ./<module>-<name>-<type>, or straight into the current folder when its name is
+<module>-<name>, <module>-<name>-<type>, <tenant>-<module>-<name>-<type> or <tenant>-<module>-<name>:
+  bunx dff-script hbs-shared-lib-pg TENANT:ORG_CODE:main:ms --install   -> ./org_code-main-ms
+  bunx dff-script hbs-shared-lib-web-shell TENANT:ORG:web:shell         -> ./org-web-shell
+  bunx dff-script hbs-shared-lib-web-mfe TENANT:ORG:orders:mfe          -> ./org-orders-mfe
+  bunx dff-script hbs-shared-lib-web-spa TENANT:ADMIN:web:spa           -> ./admin-web-spa
 
 GitLab (token from GITLAB_TOKEN env):
   bunx dff-script gitlab-get-projects <group_id> [local_path]   (default: current folder)
@@ -124,7 +126,7 @@ export async function run(args = process.argv.slice(2), deps: GenerateDeps & Dum
     if (skipped.length) console.log(skipped.map(file => `Skipped ${file} (already exists)`).join('\n'));
     if (!created.length && !skipped.length) console.log('No files mapped for this type.');
     if (install) {
-      const projectDir = join(process.cwd(), sharedLibAppDir(type, data));
+      const projectDir = join(process.cwd(), sharedLibAppDir(type, data, process.cwd()));
       await installProject(type, projectDir, String(data.libSpec ?? 'latest'));
     }
   } catch (error) {
