@@ -1,13 +1,16 @@
 import { CallHbs, type RequestBodyType } from 'dff-util';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fetchText, HBS_BASE, loadTypeMapping, outputName, templateName, type FetchText, type MappingRow } from './mapping';
-import { isSharedLibType, prepareSharedLibData, sharedLibInPlace } from './shared-lib';
+import { isSharedLibType, prepareSharedLibData } from './shared-lib';
+import { resolveProjectDir } from './project-dir';
 
 export type HbsData = RequestBodyType;
 
 export type GenerateResult = {
   created: string[];
   skipped: string[];
+  /** Project folder the files went into, relative to cwd ('' = cwd itself). */
+  dir: string;
 };
 
 export type GenerateDeps = {
@@ -27,10 +30,12 @@ export async function generateHbs(
   if (!rows.length) throw new Error(`Unknown type: ${type}. Run list to see available hbs commands.`);
   const root = resolve(cwd);
   const values = isSharedLibType(type) ? prepareSharedLibData(type, data) : data;
-  // shared-lib: when cwd is already the project folder (module-name[-type], tenant-module-name[-type]),
-  // the leading <app> folder of each mapped path is dropped so the files land in cwd.
-  const inPlace = isSharedLibType(type) && sharedLibInPlace(values, root) ? String(values.app) : undefined;
-  const planned = await Promise.all(rows.map(row => planFile(row, values, root, getText, render, inPlace)));
+  // Every type with module + name: cwd is the project when its name is module-name[-type] or
+  // tenant-module-name[-type]; else an existing sub-folder with one of those names is used; else
+  // <module>-<name>-<type> is created. shared-lib mappings start with {{app}}/, which is dropped here.
+  const dir = await resolveProjectDir(root, values);
+  const app = isSharedLibType(type) ? String(values.app) : undefined;
+  const planned = await Promise.all(rows.map(row => planFile(row, values, root, dir, getText, render, app)));
 
   for (const file of planned) await assertSafePath(root, file.path, file.relative);
   const created: string[] = [];
@@ -43,7 +48,7 @@ export async function generateHbs(
     await Bun.write(file.path, file.content);
     created.push(file.relative);
   }
-  return { created, skipped };
+  return { created, skipped, dir };
 }
 
 export function parseData(raw: string): HbsData {
@@ -75,18 +80,19 @@ async function planFile(
   row: MappingRow,
   data: HbsData,
   root: string,
+  dir: string,
   getText: FetchText,
   render: (template: string, data: HbsData) => string | Promise<string>,
-  inPlace?: string,
+  app?: string,
 ) {
   const source = `${HBS_BASE}/${row.type}/${templateName(row)}.hbs`;
   const template = await getText(source);
   const content = row.hbs ? await render(template, data) : template;
   const rendered = row.path.includes('{{') ? await render(row.path, data) : row.path;
-  const path = inPlace ? stripAppFolder(rendered, inPlace) : rendered;
+  const path = app ? stripAppFolder(rendered, app) : rendered;
   const prefix = row.prefix.includes('{{') ? await render(row.prefix, data) : row.prefix;
   if (/[\\/]/.test(prefix)) throw new Error(`Prefix must not contain path separators: ${prefix}`);
-  const relativePath = join(path, `${prefix}${outputName(row)}`);
+  const relativePath = join(dir, path, `${prefix}${outputName(row)}`);
   return { ...row, content, relative: relativePath, path: join(root, relativePath) };
 }
 

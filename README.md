@@ -10,6 +10,19 @@ bunx dff-script hbs-cd-ms TENANT:astropeace:auth:ms
 bunx dff-script hbs-web-module user
 ```
 
+### Project folder
+
+For every `hbs-<type>` whose data has `module` and `name` (`cd-ms`, `cd-web`, `ci-*`, `ops`, `encore-ops`, `shared-lib-*`, ...)
+the files go into the project folder, found in this order (names in lower case, for example `astropeace-auth`,
+`astropeace-auth-ms`, `tenant-astropeace-auth-ms`, `tenant-astropeace-auth`):
+
+1. the current folder, when its name is `<module>-<name>`, `<module>-<name>-<type>`, `<tenant>-<module>-<name>-<type>` or `<tenant>-<module>-<name>`;
+2. a sub-folder of the current folder with one of those names (case ignored);
+3. otherwise a new `./<module>-<name>-<type>` folder.
+
+Data without `module` and `name` (for example `hbs-cd-config TENANT:astropeace`, `hbs-gitignore`, `hbs-web-module user`)
+writes into the current folder as before. The CLI prints the folder it used.
+
 `list` reads [hbs.csv](https://github.com/dfftech/sss-hbs/blob/main/hbs.csv) (and the optional top-level `mapping.csv`) and prints every type with an `hbs-` prefix, for example `hbs-cd-config`, `hbs-cd-ms`, `hbs-ops`, `hbs-shared-lib-pg` and `hbs-gitignore`.
 
 `dump-<id>` copies a folder (with its sub-folders) or a single file listed in sss-hbs [dump.csv](https://github.com/dfftech/sss-hbs/blob/main/dump.csv) (`id,path`) into the same path under the current directory. A missing folder is created; files that already exist are skipped.
@@ -102,9 +115,9 @@ Data is `tenant:module:name:type` (all four required: tenant `TENANT`, module = 
 | `shared-lib-web-shell` | `<module>-<name>-<type>` | `ORG` | 9000 |
 | `shared-lib-web-mfe` | `<module>-<name>-<type>` | `ORG` | 5187 |
 
-If the current folder is already named `<module>-<name>`, `<module>-<name>-<type>`, `<tenant>-<module>-<name>-<type>` or
-`<tenant>-<module>-<name>` (lower case, for example `org_code-main`, `org_code-main-ms`, `tenant-org_code-main-ms`, `tenant-org_code-main`),
-the files are written straight into it; otherwise the `<module>-<name>-<type>` folder is created and the files go inside it.
+The folder follows the [project folder](#project-folder) rules: run inside `org_code-main`, `org_code-main-ms`,
+`tenant-org_code-main-ms` or `tenant-org_code-main` (or next to one of them) and the files go there; otherwise
+`./org_code-main-ms` is created. `--install` runs in that same folder.
 
 - Every shared-lib type writes `.gitlab-ci.yml`, a `Dockerfile` and an allow-list `.dockerignore`. `shared-lib-pg`: Bun distroless image (port 8080). Web types (Vite, not Next.js): Bun build, then `nginx:1.31-alpine` serving `dist/` on port 80 (nginx config written by a single-line `RUN`, Kaniko-safe: SPA fallback for spa/shell, CORS for mfe). At container start `REACT_APP_*` variables are written to `env.js` (`window.env`), so settings change without a rebuild.
 - The `.gitlab-ci.yml` (kaniko build, then update the image tag in the CD repo). Its values come from

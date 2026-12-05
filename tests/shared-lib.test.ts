@@ -7,7 +7,8 @@ import { run } from '../src/cli';
 import { generateHbs, type HbsData } from '../src/hbs/generate';
 import { installProject, missingPackages } from '../src/hbs/install';
 import { loadMapping, loadTypeIndex, loadTypeMapping, outputName, parseMapping, templateName } from '../src/hbs/mapping';
-import { parseSharedLibData, prepareSharedLibData, sharedLibAppDir, sharedLibInPlace } from '../src/hbs/shared-lib';
+import { parseSharedLibData, prepareSharedLibData, sharedLibAppDir } from '../src/hbs/shared-lib';
+import { resolveProjectDir } from '../src/hbs/project-dir';
 
 const dirs: string[] = [];
 async function temp() {
@@ -47,11 +48,11 @@ async function fetchText(url: string) {
 }
 const deps = { fetchText, render };
 
-test('prepareSharedLibData names every project <module>-<name>-<type>', () => {
+test('prepareSharedLibData names every project <module>-<name>-<type>', async () => {
   const pg = prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'main', base: 'acme', type: 'ms' });
   expect(pg).toMatchObject({ app: 'acme-main-ms', base: 'ACME', baseLower: 'acme', port: '4000', libSpec: 'latest' });
   expect(prepareSharedLibData('shared-lib-pg', { tenant: 'dtf', name: 'acme-main-ms', base: 'ACME', type: 'ms' }).app).toBe('acme-main-ms');
-  expect(sharedLibAppDir('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', type: 'ms' }, tmpdir())).toBe('acme-main-ms');
+  expect(await sharedLibAppDir('shared-lib-pg', { tenant: 'dtf', name: 'main-ms', base: 'ACME', type: 'ms' }, await temp())).toBe('acme-main-ms');
   expect(prepareSharedLibData('shared-lib-web-mfe', { tenant: 'dtf', name: 'orders', type: 'mfe' })).toMatchObject({
     app: 'org-orders-mfe', base: 'ORG', port: '5187', previewPort: '5177',
   });
@@ -64,15 +65,30 @@ test('prepareSharedLibData names every project <module>-<name>-<type>', () => {
 test('the current folder is the project when its name is module-name[-type] or tenant-module-name[-type]', async () => {
   const values = prepareSharedLibData('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'));
   for (const folder of ['acme-main', 'acme-main-ms', 'dtf-acme-main-ms', 'dtf-acme-main', 'ACME-Main-MS']) {
-    expect(sharedLibInPlace(values, join('/x', folder))).toBe(true);
     const dir = join(await temp(), folder);
     await mkdir(dir);
     const result = await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir, deps);
     expect(result.created.sort()).toEqual(['.gitignore', 'package.json', 'src/a/dup.ts', 'src/b/dup.ts']);
     expect(await readFile(join(dir, 'package.json'), 'utf8')).toBe('{"name":"acme-main-ms","port":4000,"lib":"latest"}\n');
-    expect(sharedLibAppDir('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir)).toBe('');
+    expect(result.dir).toBe('');
+    expect(await sharedLibAppDir('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir)).toBe('');
   }
-  for (const folder of ['main', 'main-ms', 'acme', 'dtf-acme', 'other-main-ms']) expect(sharedLibInPlace(values, join('/x', folder))).toBe(false);
+  for (const folder of ['main', 'main-ms', 'acme', 'dtf-acme', 'other-main-ms']) {
+    const dir = join(await temp(), folder);
+    await mkdir(dir);
+    expect(await resolveProjectDir(dir, values)).toBe('acme-main-ms');
+  }
+});
+
+test('shared-lib uses an existing project sub-folder of the current folder', async () => {
+  const dir = await temp();
+  await mkdir(join(dir, 'dtf-acme-main'));
+  const result = await generateHbs('shared-lib-pg', parseSharedLibData('dtf:ACME:main:ms'), dir, deps);
+  expect(result.dir).toBe('dtf-acme-main');
+  expect(result.created.sort()).toEqual([
+    'dtf-acme-main/.gitignore', 'dtf-acme-main/package.json', 'dtf-acme-main/src/a/dup.ts', 'dtf-acme-main/src/b/dup.ts',
+  ]);
+  expect(await readdir(dir)).toEqual(['dtf-acme-main']);
 });
 
 test('prepareSharedLibData derives the GitLab values (runner tag, CD project, CD file) from tenant, base and name', () => {
@@ -294,9 +310,9 @@ real('every other type of hbs.csv renders (cd-*, ops, encore-ops, gitignore)', a
   }
   const dir = await temp();
   const { created } = await generateHbs('ops', data, dir, { fetchText: realFetch, render: hbs });
-  expect(created).toContain('ops/kube/astropeace-auth-ms.deploy.yaml');
-  expect(created).toContain('Jenkinsfile');
-  expect(await readFile(join(dir, 'ops/kube/astropeace-auth-ms.deploy.yaml'), 'utf8')).toContain('astropeace-auth-ms-deploy');
+  expect(created).toContain('astropeace-auth-ms/ops/kube/astropeace-auth-ms.deploy.yaml');
+  expect(created).toContain('astropeace-auth-ms/Jenkinsfile');
+  expect(await readFile(join(dir, 'astropeace-auth-ms/ops/kube/astropeace-auth-ms.deploy.yaml'), 'utf8')).toContain('astropeace-auth-ms-deploy');
 });
 
 real('shared-lib-pg writes .gitlab-ci.yml with a dynamic runner tag, CD project and CD file', async () => {

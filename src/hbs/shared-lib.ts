@@ -1,5 +1,5 @@
 import type { RequestBodyType } from 'dff-util';
-import { basename, resolve } from 'node:path';
+import { resolveProjectDir } from './project-dir';
 
 export type SharedLibData = RequestBodyType;
 
@@ -88,24 +88,9 @@ export function prepareSharedLibData(type: string, data: SharedLibData): SharedL
   };
 }
 
-/**
- * Folder names that mean "the current directory already is this project": module-name, module-name-type,
- * tenant-module-name-type and tenant-module-name (lower case). Takes prepared data.
- */
-export function sharedLibFolderNames(values: SharedLibData): string[] {
-  const { tenant, baseLower, name, type } = values as Record<string, string>;
-  return [`${baseLower}-${name}`, `${baseLower}-${name}-${type}`, `${tenant}-${baseLower}-${name}-${type}`, `${tenant}-${baseLower}-${name}`];
-}
-
-/** True when the files go straight into cwd (its folder name matches the project), false when ./<module>-<name>-<type> is created. */
-export function sharedLibInPlace(values: SharedLibData, cwd: string): boolean {
-  return sharedLibFolderNames(values).includes(basename(resolve(cwd)).toLowerCase());
-}
-
-/** The project folder: cwd itself when its name matches the project, else ./<module>-<name>-<type> ('' = cwd). */
-export function sharedLibAppDir(type: string, data: SharedLibData, cwd = process.cwd()): string {
-  const values = prepareSharedLibData(type, data);
-  return sharedLibInPlace(values, cwd) ? '' : String(values.app);
+/** The project folder resolved for cwd: '' (cwd is the project), an existing sub-folder, or <module>-<name>-<type>. */
+export async function sharedLibAppDir(type: string, data: SharedLibData, cwd = process.cwd()): Promise<string> {
+  return resolveProjectDir(cwd, prepareSharedLibData(type, data));
 }
 
 function exampleFor(type: string): string {

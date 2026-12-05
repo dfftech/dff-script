@@ -18,6 +18,8 @@ web-module,modules/{{to_kebab_case name}}/components,list.tsx,{{to_kebab_case na
 `;
 
 const data = { tenant: 'dff', module: 'astropeace', name: 'auth', type: 'ms' };
+// cd-config takes tenant:module only (no name), so it always writes into the current folder
+const cdData = { tenant: 'dff', module: 'astropeace' };
 const dirs: string[] = [];
 async function temp() {
   const dir = await mkdtemp(join(tmpdir(), 'dff-hbs-'));
@@ -77,21 +79,45 @@ test('list prints every mapping type with an hbs- prefix', async () => {
 
 test('hbs-cd-config writes mapped config files', async () => {
   const dir = await temp();
-  const result = await generateHbs('cd-config', data, dir, deps);
+  const result = await generateHbs('cd-config', cdData, dir, deps);
+  expect(result.dir).toBe('');
   expect(result.created.sort()).toEqual(['cd/config.yaml', 'cd/cred.yaml'].sort());
   expect(await readFile(join(dir, 'cd/config.yaml'), 'utf8')).toBe('config astropeace');
   expect(await readFile(join(dir, 'cd/cred.yaml'), 'utf8')).toBe('cred dff');
 });
 
-test('hbs-cd-ms writes prefixed files from mapping and CallHbs output', async () => {
+test('hbs-cd-ms creates ./<module>-<name>-<type> and writes prefixed files from mapping and CallHbs output', async () => {
   const dir = await temp();
   const result = await generateHbs('cd-ms', data, dir, deps);
+  expect(result.dir).toBe('astropeace-auth-ms');
   expect(result.created.sort()).toEqual([
-    'cd/astropeace-auth-ms.deploy.yaml',
-    'cd/astropeace-auth-ms.svc.yaml',
+    'astropeace-auth-ms/cd/astropeace-auth-ms.deploy.yaml',
+    'astropeace-auth-ms/cd/astropeace-auth-ms.svc.yaml',
   ].sort());
-  expect(await readFile(join(dir, 'cd/astropeace-auth-ms.deploy.yaml'), 'utf8')).toBe('deploy auth');
-  expect(await readFile(join(dir, 'cd/astropeace-auth-ms.svc.yaml'), 'utf8')).toBe('svc auth');
+  expect(await readFile(join(dir, 'astropeace-auth-ms/cd/astropeace-auth-ms.deploy.yaml'), 'utf8')).toBe('deploy auth');
+  expect(await readFile(join(dir, 'astropeace-auth-ms/cd/astropeace-auth-ms.svc.yaml'), 'utf8')).toBe('svc auth');
+});
+
+test('every type writes straight into the current folder when it is the project folder', async () => {
+  for (const folder of ['astropeace-auth', 'astropeace-auth-ms', 'dff-astropeace-auth-ms', 'dff-astropeace-auth']) {
+    const dir = join(await temp(), folder);
+    await mkdir(dir);
+    const result = await generateHbs('cd-ms', data, dir, deps);
+    expect(result.dir).toBe('');
+    expect(result.created.sort()).toEqual(['cd/astropeace-auth-ms.deploy.yaml', 'cd/astropeace-auth-ms.svc.yaml']);
+  }
+});
+
+test('an existing project sub-folder of the current folder is used instead of creating a new one', async () => {
+  for (const folder of ['astropeace-auth', 'astropeace-auth-ms', 'dff-astropeace-auth-ms', 'Dff-Astropeace-Auth']) {
+    const dir = await temp();
+    await mkdir(join(dir, folder));
+    await mkdir(join(dir, 'other'));
+    const result = await generateHbs('cd-ms', data, dir, deps);
+    expect(result.dir).toBe(folder);
+    expect(result.created).toContain(`${folder}/cd/astropeace-auth-ms.deploy.yaml`);
+    expect((await readdir(dir)).sort()).toEqual([folder, 'other'].sort());
+  }
 });
 
 test('hbs-web-module accepts a plain module name and renders paths', async () => {
@@ -125,8 +151,8 @@ test('overwrite false skips existing files; overwrite true replaces them', async
   const dir = await temp();
   await mkdir(join(dir, 'cd'));
   await writeFile(join(dir, 'cd/config.yaml'), 'keep me');
-  const skipped = await generateHbs('cd-config', data, dir, deps);
-  expect(skipped).toEqual({ created: ['cd/cred.yaml'], skipped: ['cd/config.yaml'] });
+  const skipped = await generateHbs('cd-config', cdData, dir, deps);
+  expect(skipped).toEqual({ created: ['cd/cred.yaml'], skipped: ['cd/config.yaml'], dir: '' });
   expect(await readFile(join(dir, 'cd/config.yaml'), 'utf8')).toBe('keep me');
 
   await writeFile(join(dir, '.gitignore'), 'old');
@@ -143,7 +169,8 @@ test('unknown type fails before writing files', async () => {
 
 test('cannot write through a path that is not a directory', async () => {
   const dir = await temp();
-  await Bun.write(join(dir, 'cd'), 'not a directory');
+  await mkdir(join(dir, 'astropeace-auth-ms'));
+  await Bun.write(join(dir, 'astropeace-auth-ms', 'cd'), 'not a directory');
   await expect(generateHbs('cd-ms', data, dir, deps)).rejects.toThrow('Unsafe directory');
 });
 
