@@ -356,3 +356,11 @@ test('dump-<id> copies a folder with sub-folders, creates it when missing and ke
   expect(file.created).toEqual(['assets/docs/rest/.env']);
   await expect(dumpPath('nope', dir, dumpDeps)).rejects.toThrow('Unknown dump id');
 });
+test('explainPsqlError turns psql errors into readable messages', async () => {
+  const { explainPsqlError } = await import('../src/pg/pg-db-create');
+  const ctx = { host: 'h', port: '5555', db: 'd', user: 'u', su: 'admin' };
+  expect(explainPsqlError('psql: error: connection to server at "h", port 5555 failed: Connection refused', ctx)).toContain('Cannot connect to PostgreSQL at h:5555');
+  expect(explainPsqlError('psql: error: FATAL:  password authentication failed for user "admin"', ctx)).toContain('wrong password');
+  expect(explainPsqlError('ERROR:  permission denied to create role', ctx)).toContain('CREATEROLE');
+  expect(explainPsqlError('psql: error: could not translate host name "h" to address', ctx)).toContain("Host 'h' was not found");
+});

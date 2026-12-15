@@ -80,7 +80,7 @@ export async function run(args = process.argv.slice(2), deps: GenerateDeps & Dum
     try {
       await createPostgresDB(host, port, db, user, pass, su, suPass);
     } catch (error) {
-      console.error('Failed to create PostgreSQL database:', error instanceof Error ? error.message : String(error));
+      console.error(`\nFailed to set up the database.\n${error instanceof Error ? error.message : String(error)}`);
       process.exitCode = 1;
     }
     return;
@@ -101,6 +101,8 @@ export async function run(args = process.argv.slice(2), deps: GenerateDeps & Dum
         console.log('\nDump commands:');
         for (const item of dumps) console.log(`  dump-${item.id}  (${item.path})`);
       }
+      console.log('\nOther commands:');
+      for (const command of ['pg-db-create', ...Object.keys(gitlabScripts)]) console.log(`  ${command}`);
       return;
     }
     const dumpId = dumpIdFromCommand(words[0] ?? '');
