@@ -6,6 +6,8 @@ import { generateHbs, type GenerateDeps } from '../hbs/generate';
 import getProjects from './get-projects.sh' with { type: 'text' };
 import setProject from './set-project.sh' with { type: 'text' };
 import setProjectSb from './set-project-sb.sh' with { type: 'text' };
+import getGroups from './get-groups.sh' with { type: 'text' };
+import setGroupVar from './set-group-var.sh' with { type: 'text' };
 
 // Shell scripts are bundled as text into dist/cli.js and run with bash.
 // The GitLab token is read from the GITLAB_TOKEN environment variable.
@@ -13,6 +15,8 @@ export const gitlabScripts: Record<string, string> = {
   'gitlab-get-projects': getProjects,
   'gitlab-set-project': setProject,
   'gitlab-set-project-sb': setProjectSb,
+  'gitlab-get-groups': getGroups,
+  'gitlab-set-group-var': setGroupVar,
 };
 
 const pushesFolder = new Set(['gitlab-set-project', 'gitlab-set-project-sb']);
