@@ -38,7 +38,7 @@ GitLab (token from GITLAB_TOKEN env):
   bunx dff-script gitlab-set-project <group_id> [project_path]      (dev/qat/stg/prd branches; default: current folder name)
   bunx dff-script gitlab-set-project-sb <group_id> [project_path]   (single main branch; default: current folder name)
   bunx dff-script gitlab-get-groups                                 (list groups of the token as <group_id>:<group name>)
-  bunx dff-script gitlab-set-group-var <group_id> [key:token]      (group CI/CD variable; default GITLAB_PUSH_TOKEN:$GITLAB_TOKEN)
+  bunx dff-script gitlab-set-group-var <group_id> [key:token]      (group CI/CD variable, masked + protected + not expanded; default GITLAB_PUSH_TOKEN:$GITLAB_TOKEN)
   set-project commands add .gitignore from sss-hbs when missing (same as hbs-gitignore).`;
 
 export async function run(args = process.argv.slice(2), deps: GenerateDeps & DumpDeps = {}) {

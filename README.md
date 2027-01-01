@@ -157,7 +157,7 @@ bunx dff-script gitlab-get-groups                                 # prints <grou
 bunx dff-script gitlab-set-group-var 120757592                    # GITLAB_PUSH_TOKEN = $GITLAB_TOKEN
 bunx dff-script gitlab-set-group-var 120757592 MY_KEY:my-value    # custom key and value
 ```
-The variable is created (masked) on the group, or updated when it exists. The group id is required.
+The variable is created (masked, protected, not expanded) on the group, or updated when it exists. The group id is required.
 
 Pass a project name as the second argument to use a different name.
 

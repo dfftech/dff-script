@@ -34,12 +34,12 @@ if [[ "$status" == "200" ]]; then
   action="updated"
   code=$(curl --silent --output /tmp/gl-var.$$ --write-out '%{http_code}' --request PUT \
     --header "PRIVATE-TOKEN: $PRIVATE_TOKEN" \
-    --form "value=$VALUE" --form "masked=true" "$URL/$KEY")
+    --form "value=$VALUE" --form "masked=true" --form "protected=true" --form "raw=true" "$URL/$KEY")
 elif [[ "$status" == "404" ]]; then
   action="created"
   code=$(curl --silent --output /tmp/gl-var.$$ --write-out '%{http_code}' --request POST \
     --header "PRIVATE-TOKEN: $PRIVATE_TOKEN" \
-    --form "key=$KEY" --form "value=$VALUE" --form "masked=true" "$URL")
+    --form "key=$KEY" --form "value=$VALUE" --form "masked=true" --form "protected=true" --form "raw=true" "$URL")
 else
   echo "Error: cannot read group $GROUP_ID variables (HTTP $status). Check group id and token."
   rm -f /tmp/gl-var.$$
